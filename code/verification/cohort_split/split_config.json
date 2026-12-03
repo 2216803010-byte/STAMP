@@ -1,0 +1,17 @@
+{
+  "unit": "patient",
+  "patient_id_order": "ascending string order of the zero-padded pseudonymous STAMP patient IDs",
+  "stratification_column": "label",
+  "algorithm": "sklearn.model_selection.train_test_split",
+  "outer_cohort_split": {
+    "random_state": 20261018,
+    "evaluation_size": 75
+  },
+  "development_cross_validation": {
+    "outer_cv_seed": 20260923
+  },
+  "expected_counts": {
+    "development": {"patients": 301, "uc_positive": 160, "cells": 6703},
+    "evaluation": {"patients": 75, "uc_positive": 40, "cells": 1896}
+  }
+}

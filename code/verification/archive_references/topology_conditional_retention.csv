@@ -1,0 +1,2 @@
+﻿analysis,AUC_nonT,AUC_full_raw,AUC_full_resid,DeltaAUC_raw,DeltaAUC_resid,Retention,Retention_status,Retention_CI_low,Retention_CI_high,n_bootstrap_ratios
+consensus,0.8370124113475177,0.8816932624113475,0.8792109929078015,0.044680851063829796,0.04219858156028378,0.9444444444444462,interpretable,0.7051805978248035,1.2083777777777838,4984

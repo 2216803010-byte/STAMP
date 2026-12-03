@@ -1,0 +1,30 @@
+{
+  "paired_development": 248,
+  "evaluation_paired": 59,
+  "paired_cells": 1594,
+  "manuscript_youden_cutoff_rounded": 0.602,
+  "reference_threshold": 0.6,
+  "reference_counts": {
+    "stamp": {
+      "true_positive": 33,
+      "true_negative": 18
+    },
+    "binary_cytology": {
+      "true_positive": 22,
+      "true_negative": 21
+    }
+  },
+  "mcnemar": 0.11531829833984375,
+  "correctness": [
+    37,
+    14,
+    6,
+    2
+  ],
+  "rescue": {
+    "n": 14,
+    "detected": 14,
+    "lo": 0.838446695485806,
+    "hi": 0.999965547328198
+  }
+}

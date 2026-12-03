@@ -1,0 +1,10 @@
+{
+  "patients": 301,
+  "repeats": 5,
+  "outer_fits": 25,
+  "spearman_min": 0.9690123429627511,
+  "spearman_max": 0.9788950738157576,
+  "within_patient_probability_sd_median": 0.03495875129212571,
+  "within_patient_probability_sd_q1": 0.019390913783309854,
+  "within_patient_probability_sd_q3": 0.05594846909382055
+}

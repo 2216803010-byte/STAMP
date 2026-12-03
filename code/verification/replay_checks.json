@@ -1,0 +1,14 @@
+{
+  "manuscript_version": "2026-12-03",
+  "fixed_split": "all 376 patient assignments reproduced from seed 20261018",
+  "fixed_ridge": "retrained and reevaluated; development AUC 0.883, evaluation AUC 0.927",
+  "paired_clinical": "refit on 248 and evaluated on 59; Table S7 reproduced to three decimals",
+  "stage2_stability": "25 fits and five repeat-specific OOF predictions summarized",
+  "table_s9": "eight seeds and all 48 values matched the manuscript after direct rounding",
+  "bayesian": "aggregate metrics replayed using 16 archived full-model posterior fits",
+  "topology_dapi_cell_sampling_age_sex_iecv_decision_curves": "rerun from approved local archival inputs",
+  "image_demonstrations": "twenty descriptor columns extracted for one pair from each case",
+  "segmentation": "command help and weight requirements checked",
+  "calibration": "reported Ridge estimates and intervals and Bayesian slopes taken from the archived manuscript aggregate",
+  "publication_scope": "The public package provides code, input schemas, and aggregate reference outputs for reproducing manuscript analyses."
+}

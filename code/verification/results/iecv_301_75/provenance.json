@@ -1,0 +1,6 @@
+{
+  "seed": 20261018,
+  "folds": 5,
+  "rounds": 3,
+  "training_only": true
+}

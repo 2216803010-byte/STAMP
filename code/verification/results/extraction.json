@@ -1,0 +1,23 @@
+{
+  "cohort": {
+    "overall": {
+      "patients": 376,
+      "cells": 8599,
+      "with_dapi": 5165,
+      "without_dapi": 3434
+    },
+    "development": {
+      "patients": 301,
+      "cells": 6703,
+      "with_dapi": 3956,
+      "without_dapi": 2747
+    },
+    "evaluation": {
+      "patients": 75,
+      "cells": 1896,
+      "with_dapi": 1209,
+      "without_dapi": 687
+    }
+  },
+  "manuscript_version": "2026-12-03"
+}

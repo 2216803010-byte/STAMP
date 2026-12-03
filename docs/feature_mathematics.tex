@@ -1,0 +1,570 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=26mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,longtable}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\Expit}{\operatorname{expit}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\Quant}{\operatorname{Quantile}}
+\newcommand{\AUC}{\operatorname{AUC}}
+\newcommand{\NB}{\operatorname{NB}}
+\newcommand{\feature}[1]{{\small\texttt{#1}}}
+\allowdisplaybreaks[1]
+
+\title{STAMP Mathematical Details}
+\author{Companion to the STAMP 301/75 reproducibility code}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent This note collects the mathematical definitions used in the current
+301-patient development and 75-patient evaluation analysis. Sections~\ref{sec:preprocess}--\ref{sec:index}
+expand supplementary methods SM2--SM3 and the 20 descriptors in Table~S1.
+Sections~\ref{sec:s1}--\ref{sec:cv} give the two-stage model and its fitting
+order (main text and SM4--SM5). Sections~\ref{sec:bayes}--\ref{sec:evaluation}
+give the equations behind the retained supplementary analyses. The references
+to Python functions below use the filenames and symbols in this code package.
+
+\section{Crop normalization and foregrounds}
+\label{sec:preprocess}
+
+For a single cell and channel, let \(X(x)\) be the raw gray-level intensity
+at pixel \(x\) in a finite \(h\times w\) crop. Write \(Q_a(X)\) for the
+\(a\)th percentile over all crop pixels. The base image is
+\begin{equation}
+ I(x)=\clip_{[0,1]}\!
+ \left(\frac{X(x)-Q_1(X)}{Q_{99.5}(X)-Q_1(X)}\right),
+ \qquad \clip_{[0,1]}(z)=\min\{1,\max\{0,z\}\}.
+ \label{eq:normalisation}
+\end{equation}
+If the denominator is nonpositive or \(Q_1(X)\) is nonfinite, the normalized
+crop is set to zero.
+
+The base foreground \(M\) is the binary PNG mask when its dimensions match
+and the pixels above gray level 127 occupy an inclusive \(2\%\)--\(98\%\) of
+the crop. Otherwise, for a nonconstant \(I\), \(M\) is the hole-filled
+largest 8-connected component of \(\{I>0\}\) if it contains at least
+50 pixels after filling. The fallback uses the strict Otsu superlevel set,
+with threshold \(\max I/2\) if Otsu fails, and removes foreground objects
+smaller than 200 pixels using 4-connectivity. For a constant crop without a
+valid mask, \(M\) is empty. The conventional calculations require
+\(\lvert M\rvert\ge 10\). The rank-based K17 foreground \(R\) in
+Section~\ref{sec:rank} uses a separate rule.
+
+\section{Geometry, intensity and conventional texture}
+\label{sec:conventional}
+
+Set \(A=|M|\). Foreground area is \(A\) pixels and area fraction is \(A/(hw)\).
+For a four-neighborhood digital perimeter \(P\) on the entire mask,
+\begin{equation}
+ C(A,P)=
+   \begin{cases}4\pi A/P^2,&P>0,\\0,&P=0.\end{cases}
+ \label{eq:circularity}
+\end{equation}
+The digital estimator erodes \(M\) with a 4-connected cross, counting
+off-grid pixels as zero. It subtracts the erosion from \(M\) to obtain a
+border image. After convolving the border image with the kernel with rows
+\((10,2,10)\), \((2,1,2)\), and \((10,2,10)\), again with zero padding, it
+sums the following weights over pixels.
+\[
+ \begin{array}{c|cccc}
+ \text{Convolution value} &
+ \{5,7,15,17,25,27\}&\{21,33\}&\{13,23\}&\text{other}\\ \hline
+ \text{Weight} &1&\sqrt{2}&(1+\sqrt{2})/2&0
+ \end{array}
+\]
+For eccentricity, let \(\lambda_1\ge\lambda_2\) be the inertia-tensor
+eigenvalues of the largest 8-connected foreground object. Its eccentricity
+is \(e_M=\sqrt{1-\lambda_2/\lambda_1}\) if these eigenvalues exist and
+\(\lambda_1>0\). The default for a degenerate object is zero.
+
+Define the foreground mean and population standard deviation, coefficient
+of variation, and entropy by
+\begin{align}
+ \mu_M &= \frac{1}{A}\sum_{x\in M} I(x), &
+ \sigma_M &= \sqrt{\frac{1}{A}\sum_{x\in M}(I(x)-\mu_M)^2}, \\
+ \operatorname{CV}(M)&=\frac{\sigma_M}{\mu_M+10^{-9}}, &
+ \mathcal H(M)&=-\sum_{j:p_j>0} p_j\log_2 p_j .
+ \label{eq:intensity}
+\end{align}
+Here \(p_j\) is the fraction of pixels in \(M\) in bin \(j\) of a 256-bin
+equal-width histogram on \([0,1]\). The final bin includes \(1\).
+
+For the conventional gray-level co-occurrence matrix (GLCM), quantize the
+\emph{whole crop} to \(g(x)=\lfloor15I(x)\rfloor\). At nominal distance one
+pixel, take four directions \(\Theta=\{0,\pi/4,\pi/2,3\pi/4\}\). For each
+direction, count gray-level pairs with both endpoints in the crop, add the
+transpose of the count matrix, and normalize it to sum to one. Call the
+result \(G_\theta(a,b)\). With means and standard deviations of the two
+marginals denoted by \(\mu_{\theta,a},\mu_{\theta,b}\) and
+\(\sigma_{\theta,a},\sigma_{\theta,b}\), the reported correlation is
+\begin{equation}
+ \overline{\rho}
+ =\frac{1}{4}\sum_{\theta\in\Theta}\rho_\theta,\qquad
+ \rho_\theta=
+ \frac{\sum_{a,b}(a-\mu_{\theta,a})(b-\mu_{\theta,b})G_\theta(a,b)}
+      {\sigma_{\theta,a}\sigma_{\theta,b}} .
+ \label{eq:corr}
+\end{equation}
+When either marginal standard deviation is below \(10^{-15}\), the
+implementation takes \(\rho_\theta=1\). Marginal statistics are calculated
+separately in each direction.
+
+For the second conventional texture descriptor, define the reflected
+\(7\times7\) local mean \(U_7I(x)\) and its mean on \(M\) by
+\begin{equation}
+ U_7I(x)=\frac{1}{49}\sum_{u,v=-3}^{3} I_{\rm ref}(x+(u,v)),
+ \qquad \overline U_M=\frac{1}{A}\sum_{x\in M} U_7I(x).
+\end{equation}
+The crop extension uses half-sample symmetric reflection. The
+descriptor is
+\[
+ S_U=\sqrt{\frac{1}{A}\sum_{x\in M}(U_7I(x)-\overline U_M)^2}.
+\]
+It measures spatial variation of local means over the foreground.
+
+\section{Cubical persistence on the resampled grid}
+\label{sec:cubical}
+
+Resize \(I\) to \(512\times512\) using order-one interpolation, reflect
+boundaries, anti-aliasing and preserved range. Apply the fixed Gaussian
+filter of standard deviation one resampled pixel and clip to \([0,1]\).
+Write \(I_s\) for the result. The filter uses reflect boundaries and
+the default four-standard-deviation truncation. The cubical computation
+uses the entire resampled grid.
+
+Assign \(f(x)=1-I_s(x)\) to the top-dimensional pixels of the cubical
+complex. For threshold \(t\), the sublevel complex
+\(\mathcal K_t\) is the union of the pixels with \(f(x)\le t\) and all their
+faces. As \(t\) increases, bright pixels enter first and the complexes are
+nested. Homology is computed over \(\mathbb F_2\) with minimum persistence
+zero. Let \(\mathcal I_j\) be the collection of returned birth-death
+intervals \((b,d)\), for dimensions \(j=0\) (components) and \(j=1\)
+(loops). The raw count is \(|\mathcal I_j|\); it includes every returned
+interval, including the essential \(H_0\) interval. The historical
+\feature{P001} suffix does not add a lifetime cutoff to these counts.
+
+The two mean-persistence descriptors use different interval selections.
+Lifetimes below are counted with multiplicity.
+\begin{align}
+ L_1 &= \{d-b:(b,d)\in\mathcal I_1,\ d<\infty,\ d-b\ge 0.001\},
+ \\
+ L_0^* &= \{d^*-b:(b,d)\in\mathcal I_0,\ d^*-b\ge 0.05\},
+ &d^*&=\begin{cases}1,&d=\infty,\\d,&d<\infty.\end{cases}
+ \label{eq:lifetimes}
+\end{align}
+The DAPI \(H_1\) descriptor is the arithmetic mean of \(L_1\); the legacy
+K17 \(H_0\) descriptor is the mean of \(L_0^*\). Both use zero for an empty
+collection.
+
+The DAPI loop-count curve is
+\(B_1(t)=\sum_{(b,d)\in\mathcal I_1}\ind\{b\le t<d\}\).
+Its area descriptor \(J_{\rm DAPI}\) is
+\begin{equation}
+ J_{\rm DAPI}=\sum_{i=40}^{199}\frac{B_1(t_i)+B_1(t_{i+1})}{2}
+                      (t_{i+1}-t_i),\qquad t_i=i/200.
+ \label{eq:dapi_auc}
+\end{equation}
+This integrates the curve on \([0.20,1]\) by the trapezoid rule.
+No returned \(H_1\) intervals gives area zero. This feature's area is
+independent of the patient-level ROC-AUC.
+
+\section{Native-grid K17 rank topology and texture}
+\label{sec:rank}
+
+On the original, unresampled K17 grid, \(R\) is the hole-filled largest
+8-connected component of the positive raw crop \(X>0\). It requires at
+least 50 pixels and nonconstant intensities on \(R\). With tied values
+assigned average ranks, set
+\begin{equation}
+ r(x)=\frac{\operatorname{rank}_R X(x)-1}{|R|-1},\qquad
+ R_q=\{x\in R:r(x)\ge q\},\qquad q_i=0.05i\quad (i=1,\ldots,19).
+ \label{eq:rank_grid}
+\end{equation}
+At each \(q_i\), \(b_0(q_i)\) counts 8-connected foreground components.
+Let \(\chi(q_i)\) be the corresponding digital Euler number with
+4-connected background and let \(b_1(q_i)=b_0(q_i)-\chi(q_i)\).
+The integrated densities \(J_j\), mean Euler density \(E_\chi\), and
+\(H_1\) area share \(S_H\) are
+\begin{align}
+ J_j &= \frac{10^4}{|R|}\sum_{i=1}^{18}
+    \frac{b_j(q_i)+b_j(q_{i+1})}{2}(q_{i+1}-q_i),\qquad j=0,1,\\
+ E_\chi &= \frac{10^4}{19|R|}\sum_{i=1}^{19}\chi(q_i), &
+ S_H &= \frac{J_1}{J_0+J_1}.
+ \label{eq:euler}
+\end{align}
+\(S_H\) is missing if \(J_0+J_1=0\). The integrals in
+Equation~\eqref{eq:euler} use counts on a rank grid.
+
+At \(q=0.70\), fill holes with 4-connected background and set
+\(H_{.70}=(\operatorname{Fill}(R_{.70})\setminus R_{.70})\cap R\).
+The implementation checks that its 4-connected component count equals
+\(b_1(.70)\). Let \(D_R(x)\) be the Euclidean distance transform giving
+the distance to the background of \(R\). Define
+\begin{equation}
+ \widetilde D_R(x)=\frac{D_R(x)}{\max\{\max_y D_R(y),10^{-12}\}},
+ \qquad F_{\rm edge}=
+ \frac{\sum_{x\in H_{.70}}\ind\{\widetilde D_R(x)\le 1/3\}}{|H_{.70}|}.
+ \label{eq:holes}
+\end{equation}
+\(F_{\rm edge}\) is missing when the hole set is empty. It is an area
+fraction of hole pixels close to the foreground boundary.
+
+For native-grid rank GLCM energy, use
+\(a(x)=\min\{\lfloor16r(x)\rfloor,15\}\). Let \(N_{uv}\) count oriented
+gray-level pairs \((u,v)\) pooled over offsets \((0,1),(1,0),(1,1),(1,-1)\)
+with both endpoints in \(R\). Then
+\begin{equation}
+ G_{uv}=\frac{N_{uv}+N_{vu}}{\sum_{a,b}(N_{ab}+N_{ba})},\qquad
+ E_G=\sqrt{\sum_{u,v}G_{uv}^2}.
+ \label{eq:energy}
+\end{equation}
+\(E_G\) is missing if there are no valid pairs. This feature uses the
+pooled masked rank matrix. Equation~\eqref{eq:corr} instead averages
+directional correlations on the full conventional crop.
+
+\clearpage
+\section{The 20 descriptors in frozen input order}
+\label{sec:index}
+
+For channel-dependent quantities, evaluate \(I,M,\mathcal I_j\) on the
+channel specified by the identifier. Missing DAPI leaves all eight DAPI
+descriptors missing. The rank-based quantities are K17 measurements.
+
+\begin{longtable}{@{}r p{0.64\linewidth} l@{}}
+\toprule
+No. & Implementation variable & Value \\
+\midrule
+\endfirsthead
+\toprule
+No. & Implementation variable & Value \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 & \feature{dapi\_geometry\_area\_frac} & \(A/(hw)\) \\
+2 & \feature{dapi\_geometry\_circularity} & \(C(A,P)\) \\
+3 & \feature{dapi\_intensity\_cv} & \(\operatorname{CV}(M)\) \\
+4 & \feature{dapi\_intensity\_entropy} & \(\mathcal H(M)\) \\
+5 & \feature{dapi\_H1\_Mean\_P001} & \(\operatorname{mean}(L_1)\) \\
+6 & \feature{k17\_intensity\_mean} & \(\mu_M\) \\
+7 & \feature{k17\_geometry\_obj\_px} & \(A\) \\
+8 & \feature{k17\_geometry\_circularity} & \(C(A,P)\) \\
+9 & \feature{k17\_texture\_glcm\_correlation} & \(\overline{\rho}\) \\
+10 & \feature{k17\_H0\_Raw\_Count\_P001} & \(|\mathcal I_0|\) \\
+11 & \feature{TopoV2\_Q70\_HoleAreaPeripheralFraction} & \(F_{\rm edge}\) \\
+12 & \feature{Legacy\_H0\_Mean\_P005} & \(\operatorname{mean}(L_0^*)\) \\
+13 & \feature{dapi\_H1\_Raw\_Count\_P001} & \(|\mathcal I_1|\) \\
+14 & \feature{dapi\_H0\_Raw\_Count\_P001} & \(|\mathcal I_0|\) \\
+15 & \feature{dapi\_Beta1\_AUC\_I020} & \(J_{\rm DAPI}\) \\
+16 & \feature{Texture\_GLCM\_Energy\_d1} & \(E_G\) \\
+17 & \feature{TopoV2\_EulerDensity\_Mean} & \(E_\chi\) \\
+18 & \feature{TopoV2\_H1AreaShare} & \(S_H\) \\
+19 & \feature{k17\_texture\_local\_std} & \(S_U\) \\
+20 & \feature{k17\_geometry\_eccentricity} & \(e_M\) \\
+\end{longtable}
+
+\section{Weighted cellular phenotype scores in Stage 1}
+\label{sec:s1}
+
+Index training patients by \(p=1,\ldots,N\), and their cells by
+\(i=1,\ldots,n_p\). The patient-level label \(y_p\) is one for
+urothelial carcinoma and zero otherwise. Let \(N_c=\sum_p\ind\{y_p=c\}\)
+be the patient count in class \(c\) and \(n_\bullet=\sum_p n_p\) the
+total number of training cells.
+
+For descriptor \(j\), replace missing entries with the median fitted on
+the observed training cells in that column. In the standalone code, a
+column missing throughout the current training partition is retained
+with fill value zero. Let \(\widetilde x_{pij}\) denote the filled
+value. With the mean and population standard deviation of the filled
+training column denoted by \(\mu_j\) and \(\sigma_j\), compute
+\begin{equation}
+ z_{pij}=\frac{\widetilde x_{pij}-\mu_j}{\sigma_j}.
+ \label{eq:standardization}
+\end{equation}
+The scale is one for a constant column. The same saved median, center,
+and scale are applied to held-out cells. These preprocessing statistics
+are computed over cell rows without the logistic-loss weights.
+
+The raw cell weight and its normalization are
+\begin{align}
+ w^*_{pi} &= \frac{1}{n_p}\frac{N}{2N_{y_p}}, &
+ w_{pi} &= \frac{w^*_{pi}}{\,n_\bullet^{-1}\sum_{p',i'}w^*_{p'i'}\,}.
+ \label{eq:weight}
+\end{align}
+Since \(\sum_{p,i} w^*_{pi}=N\), the denominator in the second expression
+is \(N/n_\bullet\). Within each class, every patient has the same total
+weight regardless of the number of contributed cells. Each class
+therefore has the same total weight and the mean cell weight is one.
+
+Write \(\ell(y,s)=\log(1+\exp(s))-ys\) for logistic loss on the linear
+predictor \(s\). The fitted score is \(s_{pi}=\beta_0+\sum_{j=1}^{20}
+\beta_jz_{pij}\), with parameters obtained by minimizing
+\begin{equation}
+ \mathcal L_1(\beta_0,\beta)=
+ \sum_{p=1}^N\sum_{i=1}^{n_p} w_{pi}\,\ell(y_p,s_{pi})
+     +\frac{\|\beta\|_2^2}{2C_1},
+ \qquad C_1=0.30 .
+ \label{eq:stage1}
+\end{equation}
+The intercept is unpenalized. This expression uses a summed-loss
+convention and is invariant to scaling the \emph{entire} objective
+by a positive constant. The code fits logistic regression by L-BFGS
+and exports \(s_{pi}\) as its linear decision function. Each cell
+inherits its patient's training label. The score measures the
+learned phenotype, rather than a probability calibrated against
+individual cell diagnoses.
+
+\section{Patient summaries and Stage 2}
+\label{sec:s2}
+
+For one patient, order the \(n>0\) cellular scores \(s_{(1)}\le
+\cdots\le s_{(n)}\). Let \(m_5=\min(5,n)\),
+\(m_{10}=\max(1,\lceil0.1n\rceil)\) and
+\(c_\tau=\sum_{i=1}^n\ind\{s_{(i)}\ge \tau\}\). The ten patient summaries
+\(a_{pk}\) in input order are listed below. The top and bottom
+summaries use at most \(n\) scores, so they remain defined for a patient
+with fewer than five cells.
+
+\begin{center}
+\begin{tabular}{@{}rll@{}}
+\toprule
+\(k\) & Summary & Definition\\
+\midrule
+1 & Mean score & \(\bar s=\frac1n\sum_{i=1}^n s_{(i)}\)\\
+2 & Top-five mean & \(m_5^{-1}\sum_{i=n-m_5+1}^{n}s_{(i)}\)\\
+3 & Bottom-five mean & \(m_5^{-1}\sum_{i=1}^{m_5}s_{(i)}\)\\
+4 & Top-10\% mean & \(m_{10}^{-1}\sum_{i=n-m_{10}+1}^{n}s_{(i)}\)\\
+5 & Bottom-10\% mean & \(m_{10}^{-1}\sum_{i=1}^{m_{10}}s_{(i)}\)\\
+6 & Population standard deviation & \(\sqrt{n^{-1}\sum_{i=1}^n(s_{(i)}-\bar s)^2}\)\\
+7 & Cell count & \(n\)\\
+8 & Above-threshold cell count & \(c_\tau\)\\
+9 & Above-threshold cell fraction & \(c_\tau/n\)\\
+10 & At-least-five indicator & \(\ind\{c_\tau\ge5\}\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Let \(m_k,v_k\) be the training-patient mean and population standard
+deviation for summary \(k\), with unit scale for a constant summary.
+Define \(u_{pk}=(a_{pk}-m_k)/v_k\). Using the label weights
+\(a_p^{(2)}=N/(2N_{y_p})\), the class-balanced logistic model is
+\begin{align}
+ \eta_p &= \gamma_0+\sum_{k=1}^{10}\gamma_k u_{pk},&
+ P_p &=\Expit(\eta_p)=\frac{1}{1+\exp(-\eta_p)},\\
+ \mathcal L_2(\gamma_0,\gamma)&=
+  \sum_{p=1}^N a_p^{(2)}\,\ell(y_p,\eta_p)
+      +\frac{\|\gamma\|_2^2}{2C_2},&
+ C_2&=1.00 .
+ \label{eq:stage2}
+\end{align}
+The intercept is unpenalized. If the penalty is written as
+\(\lambda\|\gamma\|_2^2/2\), then \(\lambda=1/C_2\), with the same
+convention for Stage~1. Both values of \(C\) are fixed in the code.
+
+\section{Patient-grouped cross-fitting and the frozen threshold}
+\label{sec:cv}
+
+The paper's ridge development analysis uses five repetitions of five
+stratified outer folds over patients. Within each outer training
+partition \(T\), use five stratified inner patient folds. If \(F(p)\)
+is the inner fold containing \(p\in T\), then the inner out-of-fold
+(OOF) scores have the form
+\begin{equation}
+ s^{\rm OOF}_{pi}=\widehat s^{(T\setminus F(p))}(x_{pi}),
+ \qquad
+ \tau_T=\Quant_{0.95}\{s^{\rm OOF}_{pi}:p\in T,\ y_p=0,\ 1\le i\le n_p\}.
+ \label{eq:threshold}
+\end{equation}
+The quantile is unweighted. Every UC-negative cell contributes one
+score, so patients with more cells contribute more entries at this
+step. The NumPy default linear percentile can be written, for sorted
+scores \(v_0\le\cdots\le v_{M-1}\), as
+\(\tau_T=(1-f)v_j+fv_{\min(j+1,M-1)}\), with
+\(j=\lfloor 0.95(M-1)\rfloor\) and \(f=0.95(M-1)-j\).
+
+Fit Stage~2 on the summaries formed from the inner OOF scores and
+\(\tau_T\). Separately, refit Stage~1 on all of \(T\). Use this refit
+to score the outer held-out patients, using the already estimated
+\(\tau_T\) and Stage~2 parameters to produce their probabilities. If
+\(P_p^{(r)}\) is patient \(p\)'s single outer held-out probability for
+repeat \(r\), the development prediction used for pooled performance is
+\(\overline P_p=5^{-1}\sum_{r=1}^5P_p^{(r)}\).
+
+Stage~2 sign agreement counts the outer-training coefficient estimates
+sharing the sign of the final coefficient, over the 25 outer fits.
+Prediction stability uses the ten pairwise Spearman correlations of
+the five repeat-specific patient probability vectors and a sample
+standard deviation across the five predictions for each patient.
+
+For the fixed 75-patient evaluation, the training set \(T\) comprises
+all 301 development patients. Its historical fivefold inner cross-fit
+at seed \(20269923\) gave \(\tau_T\simeq1.12589209\) from the pooled UC-negative cell scores.
+The supplementary material reports \(\tau_T=1.126\) at the displayed precision.
+The evaluation reads the frozen feature order, imputation medians,
+centers, scales, coefficients and \(\tau_T\) from the model JSON. The clinical patient cutoff \(0.60\)
+acts on \(P_p\) and is separate from \(\tau_T\), which acts on a cell's
+linear score \(s_{pi}\).
+
+For the paired clinical comparison, the unpenalized model on 248
+eligible development patients has predictors
+\(\operatorname{logit}(P_p^{\mathrm{archived}})\) and ordinal cytology
+\(c_p\in\{0,1,2,3\}\). The evaluation applies this fit to the 59
+paired evaluation patients. The maximizer of sensitivity plus
+specificity minus one is computed from the archived development
+probabilities. It rounds to \(0.602\); the reference patient threshold
+is \(0.60\).
+
+\section{Bayesian patient-level model}
+\label{sec:bayes}
+
+Use the same standardized patient summaries \(u_{pk}\) for a
+Bayesian logistic likelihood with independent priors.
+\begin{align}
+ y_p\mid\theta &\sim \operatorname{Bernoulli}(P_p^{\mathrm B}), &
+ P_p^{\mathrm B} &= \Expit\!\left(\theta_0+\sum_{k=1}^{10}
+                                         \theta_k u_{pk}\right),\\
+ \theta_0 &\sim \mathcal N(0,2.5^2), &
+ \theta_k &\sim \mathcal N(0,1^2),\qquad k=1,\ldots,10 .
+\end{align}
+The likelihood is unweighted. With posterior draws indexed by \(m\),
+\(P_p^{(m)}=\Expit(\theta_0^{(m)}+\sum_k\theta_k^{(m)}u_{pk})\). The
+posterior mean is \(M^{-1}\sum_m P_p^{(m)}\) for \(M\) draws, and the
+equal-tailed 95\% credible interval is
+\([\Quant_{.025}(P_p^{(m)}),\Quant_{.975}(P_p^{(m)})]\). The
+development prediction pools the corresponding posterior draws from
+the three outer repeats.
+
+\section{Topology adjustment and coefficient shares}
+\label{sec:adjustment}
+
+The topology increment contrasts compare patient-level predictions
+from non-topology descriptors, topology descriptors, the full raw
+panel, and the full panel with topology residuals. For the repeated
+analysis, let \(x_i^{\mathrm K}\) denote mean normalized K17
+intensity in cell \(i\) and \(A_i\) its K17 foreground pixel count.
+With training-fold replacement of missing values, write
+\(g_i=(1,x_i^{\mathrm K},\log(1+A_i))^\mathsf{T}\).
+For a topology descriptor \(z_{ij}^{\rm top}\),
+\begin{equation}
+ \widehat b_j=\arg\min_b\sum_{i\in T}
+         (z_{ij}^{\rm top}-g_i^\mathsf{T}b)^2,\qquad
+ z_{ij}^{\rm resid}=z_{ij}^{\rm top}-g_i^\mathsf{T}\widehat b_j.
+ \label{eq:toporesidual}
+\end{equation}
+Missing-value replacement in this comparison uses training-fold
+medians. A topology column lacking an observed training value uses
+zero. The held-out observations use the coefficients and
+missing-value replacements from the same training fit. The earlier
+single fivefold analysis instead uses ridge regression on
+standardized covariates with penalty \(\|b_{\rm slope}\|_2^2\)
+and an unpenalized intercept. A DAPI-complete adjustment also
+considers DAPI nuclear area fraction.
+
+Let \(A_{\rm non},A_{\rm raw},A_{\rm resid}\) denote the three
+patient ROC-AUCs for the non-topology, full raw, and full residualized
+representations. The raw and residualized increments are
+\(A_{\rm raw}-A_{\rm non}\) and \(A_{\rm resid}-A_{\rm non}\).
+The retention ratio is
+\[
+ \frac{A_{\rm resid}-A_{\rm non}}{A_{\rm raw}-A_{\rm non}} .
+\]
+For its percentile interval the implementation uses bootstrap
+draws with a positive raw increment. Resample the same patients
+for both representations in every draw.
+
+For coefficient contribution, let \(\beta_j^{(r)}\) be the
+coefficient for standardized descriptor \(j\) in outer fit \(r\).
+The share of feature family \(G\) is
+\begin{equation}
+ S_G^{(r)}=\frac{\sum_{j\in G}|\beta_j^{(r)}|}
+                 {\sum_{j=1}^{20}|\beta_j^{(r)}|}.
+ \label{eq:familyshare}
+\end{equation}
+The families partition the 20 descriptors. The shares sum to one
+within each fit, including the final fit. A family-wise median and
+interquartile range summarize its shares across the 25 outer fits.
+The separately computed family medians can therefore sum to
+something other than one. Sign agreement is computed separately by
+comparing each outer-fit coefficient's sign to the final fit,
+using \(25^{-1}\sum_{r=1}^{25}\ind\{\operatorname{sign}(\beta_j^{(r)})
+=\operatorname{sign}(\beta_j^{\rm final})\}\) for each feature \(j\).
+
+\section{Patient-level comparisons and uncertainty}
+\label{sec:evaluation}
+
+For an outcome \(y_p\in\{0,1\}\) and a continuous prediction \(P_p\),
+ROC-AUC estimates the fraction of positive--negative patient
+pairs correctly ordered, awarding half credit for ties.
+\begin{equation}
+ \AUC=\frac{1}{n_1 n_0}\sum_{p:y_p=1}\sum_{q:y_q=0}
+ \left[\ind\{P_p>P_q\}+\tfrac12\ind\{P_p=P_q\}\right].
+\end{equation}
+Average precision uses the step-weighted area
+\(\sum_j(R_j-R_{j-1})\,\mathrm{Prec}_j\), where \(R_j\) and
+\(\mathrm{Prec}_j\) are recall and precision at the successive
+score cutoffs in order of increasing recall. The Brier score is the
+mean \((P_p-y_p)^2\). For primary ridge metrics, the code uses
+the raw probabilities for ROC-AUC and clips them to
+\([10^{-6},1-10^{-6}]\) for average precision and Brier.
+Paired bootstrap comparisons resample patient
+records together across methods, calculate the difference in
+each resample, and take its 2.5th and 97.5th percentiles.
+
+\paragraph{Paired cytology.}
+The primary binary STAMP call is \(\ind\{P_p\ge0.60\}\).
+Cytology is positive for ordinal category 2 or 3. For paired
+correctness, let \(b\) count patients where only STAMP is correct
+and \(c\) count patients where only binary cytology is correct.
+Conditional on \(b+c\) under equality, \(B\sim
+\operatorname{Binomial}(b+c,\tfrac12)\). The two-sided exact
+McNemar \(P\) value is
+\[
+ P_{\rm McN}=\min\!\left\{1,\,
+      2\sum_{k=0}^{\min(b,c)}
+          \binom{b+c}{k}\left(\tfrac12\right)^{b+c}\right\}.
+\]
+For the combined clinical score, let \(c_p\in\{0,1,2,3\}\) be the
+ordinal cytology score and \(P_p^{\rm S}\) the STAMP probability.
+Its probability is \(\Expit(\delta_0+\delta_1\operatorname{logit}
+P_p^{\rm S}+\delta_2c_p)\), with coefficients fitted on the paired
+development records. The sensitivity and specificity analysis uses
+thresholds from \(0.1\) through \(0.9\) in the 59 paired evaluation patients.
+
+\paragraph{Decision curves and posterior review.}
+At clinical threshold \(t\) for \(n\) evaluated patients, net benefit is
+\[
+ \NB(t)=\frac{\operatorname{TP}(t)}{n}
+       -\frac{\operatorname{FP}(t)}{n}\frac{t}{1-t}.
+\]
+The treat-all curve uses \(\operatorname{TP}=n_1\) and
+\(\operatorname{FP}=n_0\). The treat-none curve is zero.
+The posterior-width review orders patients by
+\(\Quant_{.975}(P_p^{(m)})-\Quant_{.025}(P_p^{(m)})\)
+and measures performance in subsets retained from the smallest
+width upward. This exercise uses the Bayesian posterior mean and the
+classification reference \(0.50\) for the review statistics.
+
+\section*{Implementation pointers}
+
+\begin{itemize}
+ \item Image formulas and the feature order are in
+       \path{01_extract.py}. In particular, see
+       \path{base_features}, \path{cubical_intervals},
+       \path{part_a_topology_features}, and \path{topov2_required}.
+ \item The two logistic fits, summaries and cross-fitting are in
+       \path{02_train.py}. The functions \path{patient_balanced_weights},
+       \path{summarize_scores}, and \path{fitted_training_summary}
+       implement Equations~\eqref{eq:weight}--\eqref{eq:threshold}.
+ \item \path{03_test.py} applies the frozen parameters without fitting.
+       The paper's frozen parameters are in the verification folder
+       under \path{ridge_301_75/model_parameters.json}.
+ \item The supplemental scripts for Bayes, the topology increment, paired
+       cytology and decision curves implement
+       Sections~\ref{sec:bayes}--\ref{sec:evaluation}.
+\end{itemize}
+
+\end{document}

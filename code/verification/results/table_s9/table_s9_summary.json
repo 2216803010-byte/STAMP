@@ -1,0 +1,32 @@
+{
+  "ridge_auc": {
+    "median": "0.903",
+    "minimum": "0.889",
+    "maximum": "0.933"
+  },
+  "ridge_ap": {
+    "median": "0.914",
+    "minimum": "0.887",
+    "maximum": "0.946"
+  },
+  "ridge_brier": {
+    "median": "0.128",
+    "minimum": "0.110",
+    "maximum": "0.138"
+  },
+  "bayes_auc": {
+    "median": "0.905",
+    "minimum": "0.891",
+    "maximum": "0.931"
+  },
+  "bayes_ap": {
+    "median": "0.916",
+    "minimum": "0.890",
+    "maximum": "0.945"
+  },
+  "bayes_brier": {
+    "median": "0.125",
+    "minimum": "0.110",
+    "maximum": "0.138"
+  }
+}

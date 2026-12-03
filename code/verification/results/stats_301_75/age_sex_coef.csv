@@ -1,0 +1,7 @@
+model,term,coef
+A: age + sex,age_x,0.012623327445996013
+A: age + sex,male,0.26398752273361503
+B: STAMP only,logit,1.048163581296116
+C: STAMP + age + sex,logit,1.0499405698326107
+C: STAMP + age + sex,age_x,0.0050134907705465664
+C: STAMP + age + sex,male,-0.08529202154044598

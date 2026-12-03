@@ -1,0 +1,67 @@
+# STAMP
+
+STAMP predicts patient-level urothelial carcinoma using 20 cellular descriptors derived from K17 and DAPI fluorescence images. This release candidate follows the manuscript dated 2026-12-03. It includes analysis code, documentation, two paired microscopy demonstration cases, and aggregate reproducibility outputs.
+
+## Data and access
+
+Request the complete de-identified cell features, fixed patient split, individual predictions, and approved analytic inputs from the corresponding authors under the study's data access procedure. See [data formats and validation](code/data/README.md). Keep controlled-access inputs and per-patient results outside the public checkout.
+
+## Reproduce the fixed 301/75 analysis
+
+Run the fixed-split commands below from the repository root with Python 3.10. In these commands, `data_access/` is the local folder containing the two approved CSVs.
+
+```powershell
+python -m pip install numpy==2.2.6 pandas==2.3.3 scipy==1.15.3 scikit-learn==1.7.2
+python code/verification/cohort_split/verify_split.py --feature-table data_access/cell_features_20.csv --split-manifest data_access/patient_split_301_75.csv
+python code/01_main/01_extract.py --from-csv --feature-table data_access/cell_features_20.csv --split-manifest data_access/patient_split_301_75.csv
+python code/01_main/02_train.py --paper
+python code/01_main/03_test.py --paper
+```
+
+Set `STAMP_RUN_DIR` to store results in a separate local directory. The default `code/run/` is ignored by Git. The cohort-split seed is `20261018`. Development cross-validation uses `20260923`.
+
+| Cohort | Patients | Cells | With DAPI | Without DAPI | Replayed Ridge ROC-AUC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Overall | 376 | 8,599 | 5,165 | 3,434 | |
+| Development, out of fold | 301 | 6,703 | 3,956 | 2,747 | 0.883 |
+| Fixed evaluation | 75 | 1,896 | 1,209 | 687 | 0.927 |
+
+## Supplementary tables
+
+Supplementary commands that read controlled inputs use `STAMP_CONFIG`. See the [supplementary workflow](code/README.md#supplementary-entries) and [example configuration](code/data/replay_config.example.json).
+
+After the fixed-split training run, regenerate Stage 2 sign agreement and repeat stability:
+
+```powershell
+python code/02_supplementary/07_stage2_stability.py
+```
+
+Generate Table S9 from the bundled full-precision aggregate metrics:
+
+```powershell
+python code/02_supplementary/08_resplit_table_s9.py --aggregate code/verification/results/table_s9/table_s9_full_precision.csv --output table_s9_replay
+```
+
+Verify the same table directly against the two controlled-access 2026-11-30 result ZIPs:
+
+```powershell
+python code/02_supplementary/08_resplit_table_s9.py --archives "path/to/first-301-75-results.zip" "path/to/second-301-75-results.zip" --output table_s9_replay
+```
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| [code/01_main](code/01_main/) | Segmentation, feature extraction, training and evaluation |
+| [code/02_supplementary](code/02_supplementary/) | Supplementary analyses and table scripts |
+| [code/examples](code/examples/) | Two paired K17/DAPI cell-crop demonstrations |
+| [code/verification](code/verification/) | Aggregate checks and frozen model parameters |
+| [docs/feature_mathematics.md](docs/feature_mathematics.md) | Mathematical definitions and LaTeX source |
+
+See the [detailed workflow](code/README.md) for supplementary inputs and image commands. Full-field segmentation requires a trained K17 checkpoint (`--weights`) and, for paired segmentation, a trained DAPI model (`--dapi-model`). Obtain compatible weights separately. The bundled cell crops can be used directly for feature extraction.
+
+## License
+
+The original STAMP code is licensed under the [MIT License](LICENSE).
+
+The segmentation entry point uses Ultralytics YOLO, which is available under [Ultralytics' AGPL-3.0 and Enterprise license terms](https://www.ultralytics.com/license).

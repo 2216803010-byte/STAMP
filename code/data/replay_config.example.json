@@ -1,0 +1,13 @@
+{
+  "archive": "ACCESS/Paper_Reproducibility_Archive.zip",
+  "workbook": "ACCESS/Fixed_Paired_Cohort_Workbook.xlsx",
+  "clinical_book": "ACCESS/Clinical_Registry.xlsx",
+  "clinical_audit": "ACCESS/Four_Category_Clinical_Audit",
+  "clinical_validation": "ACCESS/Archived_Paired_Clinical_Analysis",
+  "iecv": "ACCESS/Three_Source_Validation",
+  "patient_source": "ACCESS/Patient_Source_Map/patient_source.csv",
+  "sampling_data": "ACCESS/Cell_Sampling_Inputs",
+  "final_revision_data": "ACCESS/Paper_Aggregate_Reference_Data",
+  "early_topology": "ACCESS/Archived_Topology_Comparisons",
+  "early_topology_adjusted": "ACCESS/Archived_Topology_Adjustment"
+}
